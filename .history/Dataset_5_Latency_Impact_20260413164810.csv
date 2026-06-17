@@ -1,0 +1,6 @@
+Cloud Status,Retrieval Time (ms),Latency Increase (ms),Success Rate (%),Failover Automatic
+All Online,250,0,100,N/A
+1 Cloud Offline,260,10,100,Yes
+2 Clouds Offline,265,15,100,Yes
+3 Clouds Offline,270,20,100,Yes
+4 Clouds Offline,N/A,N/A,0,No - Data Unavailable

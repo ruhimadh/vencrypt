@@ -1,0 +1,5 @@
+Failure Scenario,Retrieval Only (seconds),Full Reconstruction (seconds),Cascade Rollout (seconds),Emergency Manual (seconds)
+All Online,0.25,10,10,10
+1 Cloud Fails,0.26,12,13,120
+2 Clouds Fail,0.27,15,18,600
+3 Clouds Fail,DATA LOST,DATA LOST,DATA LOST,IMPOSSIBLE

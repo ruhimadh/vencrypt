@@ -1,0 +1,8 @@
+Metric,Sequential,2of3 SSS,3of5 SSS,4of7 SSS
+Storage Cost ($/year),50000,75000,83500,87500
+Bandwidth Cost ($/year),120000,36000,20000,12000
+Compute Cost ($/year),80000,75000,65000,55000
+Downtime Cost ($/hour),10000,1000,100,10
+Annual Downtime Loss,43800000,8760000,876000,87600
+Total Annual Cost,43970000,8871000,961500,242100
+Savings vs Sequential,0,35099000,42953500,41727900

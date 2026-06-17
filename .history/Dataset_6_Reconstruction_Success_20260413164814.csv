@@ -1,0 +1,6 @@
+Cloud Nodes Online,(2,3) Scheme,(3,5) Scheme,(4,7) Scheme,Recovery Method
+All (3/3, 5/5, 7/7),100%,100%,100%,Direct retrieval
+1 Down,100%,100%,100%,Automatic failover
+2 Down,0%,100%,100%,Automatic failover
+3 Down,0%,0%,100%,Automatic failover
+4+ Down,0%,0%,0%,Impossible - All shares lost

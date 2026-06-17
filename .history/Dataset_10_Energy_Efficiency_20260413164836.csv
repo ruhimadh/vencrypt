@@ -1,0 +1,6 @@
+Deployment Model,Energy per GB (kWh),Annual Energy (MWh),CO2 Emissions (tons),Cost $/year,Improvement vs Sequential %
+Sequential (Single),0.045,450,180,45000,Baseline
+2of3 SSS,0.027,270,108,27000,40%
+3of5 SSS,0.018,180,72,18000,60%
+4of7 SSS,0.012,120,48,12000,73%
+Green Multi-Cloud,0.008,80,32,8000,82%

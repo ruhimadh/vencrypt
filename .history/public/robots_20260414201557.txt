@@ -1,0 +1,39 @@
+# Robots.txt for Vencrypt.in
+# Allow all search engines to crawl the site
+
+User-agent: *
+Allow: /
+Disallow: /api/
+Disallow: /*.json$ 
+Allow: /dashboard
+Allow: /encrypt
+Allow: /decrypt
+Allow: /shamir
+Allow: /emergency-kit
+Allow: /login
+
+# Crawl delay to respect server resources
+Crawl-delay: 1
+
+# Sitemap location
+Sitemap: https://vencrypt.in/sitemap.xml
+
+# Specific rules for major search engines
+User-agent: Googlebot
+Allow: /
+Crawl-delay: 0
+
+User-agent: Bingbot
+Allow: /
+Crawl-delay: 1
+
+User-agent: Slurp
+Allow: /
+Crawl-delay: 1
+
+# Block bad bots
+User-agent: MJ12bot
+Disallow: /
+
+User-agent: AhrefsBot
+Disallow: /

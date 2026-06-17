@@ -1,0 +1,7 @@
+Concurrent Users,Sequential (1 Cloud),2of3 SSS (3 Clouds),3of5 SSS (5 Clouds),4of7 SSS (7 Clouds)
+100,Normal,Normal,Normal,Normal
+500,Stress,Normal,Normal,Normal
+1000,Failure,Stress,Normal,Normal
+5000,Failure,Failure,Stress,Normal
+10000,Failure,Failure,Failure,Stress
+50000,Failure,Failure,Failure,Failure

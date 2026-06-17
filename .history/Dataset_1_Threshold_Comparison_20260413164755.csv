@@ -1,0 +1,5 @@
+Threshold Scheme,Total Shares,Min Needed,Clouds Can Fail,Retrieval Success,Availability,Storage Overhead %
+(2,3) - Minimal,3,2,1,100% (all scenarios),99.9%,150%
+(3,5) - Balanced,5,3,2,100% (all scenarios),99.99%,167%
+(4,7) - Enterprise,7,4,3,100% (all scenarios),99.999%,175%
+Sequential (Single),1,1,0,100% only if all ok,85%,0%

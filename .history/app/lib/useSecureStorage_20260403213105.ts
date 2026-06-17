@@ -1,0 +1,370 @@
+import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { supabase } from "./supabase";
+import { deriveMasterKey, exportMasterKey, importMasterKey, encryptData, decryptData, hashPasswordForNet } from "./crypto";
+import { FileMetadata } from "./types";
+import { toastSuccess, toastError, toastInfo } from './toast-store';
+import { toast } from 'sonner';
+
+const SESSION_KEY = "ss_enc_key";
+const SESSION_EMAIL = "ss_email";
+
+export function useSecureStorage() {
+    const router = useRouter();
+    // --- STATE ---
+    const [savedKit, setSavedKit] = useState(false);
+    const [isRestoring, setIsRestoring] = useState(true);
+
+    // Auth State
+    const [email, setEmail] = useState("");
+    const [password, setPassword] = useState("");
+    const [masterKey, setMasterKey] = useState<CryptoKey | null>(null);
+
+    // Data State (Decrypted Catalog)
+    const [files, setFiles] = useState<FileMetadata[]>([]);
+    const [isSignUp, setIsSignUp] = useState(false); // Toggle between Login/Signup
+    const [status, setStatus] = useState(""); // General purpose status message
+
+    // Preview State
+    const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+    const [previewFile, setPreviewFile] = useState<FileMetadata | null>(null);
+
+    const [recoveryMode, setRecoveryMode] = useState(false);
+    const [storageUsed, setStorageUsed] = useState<number>(0);
+
+    // --- SESSION RESTORE ON MOUNT (F5 / Refresh) ---
+    useEffect(() => {
+        const restoreSession = async () => {
+            try {
+                const storedKey = sessionStorage.getItem(SESSION_KEY);
+                const storedEmail = sessionStorage.getItem(SESSION_EMAIL);
+                if (storedKey && storedEmail) {
+                    // Verify supabase still has a valid session
+                    const { data: { session } } = await supabase.auth.getSession();
+                    if (session) {
+                        const key = await importMasterKey(storedKey);
+                        setMasterKey(key);
+                        setEmail(storedEmail);
+                        await loadCatalog(key);
+                        // Stay on (or navigate to) dashboard without showing login
+                        router.replace("/dashboard");
+                    } else {
+                        // Supabase session expired — clear stale storage
+                        sessionStorage.removeItem(SESSION_KEY);
+                        sessionStorage.removeItem(SESSION_EMAIL);
+                    }
+                }
+            } catch (e) {
+                console.error("Session restore failed:", e);
+                sessionStorage.removeItem(SESSION_KEY);
+                sessionStorage.removeItem(SESSION_EMAIL);
+            } finally {
+                setIsRestoring(false);
+            }
+        };
+        restoreSession();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
+
+    // --- 1. AUTHENTICATION (Clean Version) ---
+    const handleAuth = async () => {
+        const toastId = toast.loading("Processing...");
+
+        // Validation
+        if (password.length < 6) {
+            toast.error("Password must be at least 6 characters", { id: toastId });
+            return;
+        }
+
+        try {
+            const netPassword = await hashPasswordForNet(password);
+            let userResponse;
+
+            if (isSignUp) {
+                // Mode: SIGN UP
+                toast.loading("Creating account...", { id: toastId });
+                const { data, error } = await supabase.auth.signUp({
+                    email,
+                    password: netPassword,
+                });
+                if (error) throw error;
+                userResponse = data.user;
+
+                if (data.user && !data.session) {
+                    toast.success("Account created! Please check your email.", { id: toastId });
+                    return;
+                }
+            } else {
+                // Mode: LOGIN
+                toast.loading("Signing in...", { id: toastId });
+                const { data, error } = await supabase.auth.signInWithPassword({
+                    email,
+                    password: netPassword,
+                });
+                if (error) throw error;
+                userResponse = data.user;
+            }
+
+            if (!userResponse) throw new Error("Auth failed");
+
+            // Common Logic: Derive Key & Load Data
+            toast.loading("Deriving encryption keys...", { id: toastId });
+            const key = await deriveMasterKey(userResponse.id, password);
+            setMasterKey(key);
+
+            // Persist key to sessionStorage for F5-safe session restore
+            const keyBase64 = await exportMasterKey(key);
+            sessionStorage.setItem(SESSION_KEY, keyBase64);
+            sessionStorage.setItem(SESSION_EMAIL, email);
+
+            await loadCatalog(key, toastId); // Pass toastId to update it
+
+            if (isSignUp) {
+                toast.success("Account created! Preparing your emergency kit.", { id: toastId });
+                router.push("/emergency-kit");
+            } else {
+                toast.success("Login successful!", { id: toastId });
+                router.push("/dashboard");
+                setPassword("");
+            }
+
+        } catch (e: any) {
+            console.error(e);
+            toast.error(e.message, { id: toastId });
+        }
+    };
+    // We've removed the toast from here to make it feel faster.
+    const loadCatalog = async (key: CryptoKey, toastId?: string | number) => {
+        // We've removed the toast from here to make it feel faster.
+        // The calling function will show the final status.
+
+        const { data: rows, error } = await supabase
+            .from('encrypted_files')
+            .select('*')
+            .order('created_at', { ascending: false });
+
+        if (error) {
+            console.error(error);
+            return;
+        }
+        // Ask Supabase for total storage used by this user
+        const { data: totalBytes, error: rpcError } = await supabase.rpc('get_my_storage_used');
+        if (!rpcError && totalBytes != null) {
+            setStorageUsed(Number(totalBytes));
+        }
+
+        const decryptedFiles = await Promise.all(rows.map(async (row) => {
+            try {
+                const nameBytes = Uint8Array.from(atob(row.encrypted_name), c => c.charCodeAt(0));
+                const typeBytes = Uint8Array.from(atob(row.encrypted_type), c => c.charCodeAt(0));
+
+                const decName = new TextDecoder().decode(await decryptData(key, nameBytes));
+                const decType = new TextDecoder().decode(await decryptData(key, typeBytes));
+
+                return {
+                    id: row.id,
+                    name: decName,
+                    type: decType,
+                    size: row.file_size, // This is the REAL size from DB
+                    timestamp: new Date(row.created_at).getTime(),
+                    path: row.storage_path
+                };
+            } catch (e) {
+                return {
+                    id: row.id, name: "⚠️ Error", type: "unknown",
+                    size: 0, timestamp: 0, path: ""
+                };
+            }
+        }));
+
+        setFiles(decryptedFiles);
+    };
+
+    // --- 3. SECURE UPLOAD (Fixed Padding Limit) ---
+    const handleUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+        if (!e.target.files?.[0] || !masterKey) return;
+        const file = e.target.files[0];
+        toastInfo("Encrypting & Uploading...");
+
+        try {
+            const user = (await supabase.auth.getUser()).data.user;
+            if (!user) throw new Error("User not found");
+
+            // --- PADDING LOGIC START ---
+            // A. Calculate Padding
+            const CHUNK_SIZE = 512 * 1024; // 512 KB chunks
+            const originalSize = file.size;
+            const paddedSize = Math.ceil(originalSize / CHUNK_SIZE) * CHUNK_SIZE;
+
+            // Create a buffer with the new size
+            const paddedBuffer = new Uint8Array(paddedSize);
+
+            // 1. Copy the REAL file data into the buffer
+            const fileBytes = new Uint8Array(await file.arrayBuffer());
+            paddedBuffer.set(fileBytes, 0);
+
+            // 2. Fill the empty space with RANDOM NOISE (Safe Loop Fix)
+            if (paddedSize > originalSize) {
+                const paddingLength = paddedSize - originalSize;
+                const paddingBytes = new Uint8Array(paddingLength);
+
+                // FIX: Loop through in 64KB chunks to avoid "QuotaExceededError"
+                const MAX_RND_BYTES = 65536;
+                for (let i = 0; i < paddingLength; i += MAX_RND_BYTES) {
+                    const length = Math.min(MAX_RND_BYTES, paddingLength - i);
+                    const chunk = paddingBytes.subarray(i, i + length);
+                    crypto.getRandomValues(chunk);
+                }
+
+                paddedBuffer.set(paddingBytes, originalSize);
+            }
+            // --- PADDING LOGIC END ---
+
+            // B. Encrypt the PADDED Buffer
+            const encryptedBlob = await encryptData(masterKey, paddedBuffer);
+
+            // C. Upload to Supabase Storage
+            const fileId = crypto.randomUUID();
+            const filePath = `${user.id}/${fileId}.bin`;
+
+            const { error: uploadError } = await supabase.storage
+                .from('user-files')
+                .upload(filePath, encryptedBlob);
+
+            if (uploadError) throw uploadError;
+
+            // D. Encrypt Metadata
+            const nameEnc = await encryptData(masterKey, new TextEncoder().encode(file.name));
+            const typeEnc = await encryptData(masterKey, new TextEncoder().encode(file.type));
+
+            // E. Save Row to Table
+            const { error: dbError } = await supabase.from('encrypted_files').insert({
+                id: fileId,
+                user_id: user.id,
+                encrypted_name: btoa(String.fromCharCode(...nameEnc)),
+                encrypted_type: btoa(String.fromCharCode(...typeEnc)),
+                file_size: originalSize, // Save REAL size
+                storage_path: filePath
+            });
+
+            if (dbError) throw dbError;
+
+            await loadCatalog(masterKey);
+            toastSuccess("Upload Success");
+
+        } catch (err: any) {
+            console.error(err);
+            toastError("Upload Failed: " + err.message);
+        }
+    };
+
+    // --- 4. SECURE PREVIEW (With Un-Padding) ---
+    const handlePreview = async (fileMeta: FileMetadata) => {
+        if (!masterKey) return;
+        toastInfo(`Downloading & Decrypting ${fileMeta.name}...`);
+
+        try {
+            // A. Download from Supabase
+            const { data, error } = await supabase.storage
+                .from('user-files')
+                .download(fileMeta.path);
+
+            if (error) throw error;
+
+            // B. Decrypt (Result is PADDED)
+            const encryptedBytes = new Uint8Array(await data.arrayBuffer());
+            const decryptedPaddedBytes = await decryptData(masterKey, encryptedBytes);
+
+            // C. Remove Padding (Slice off the junk)
+            // We use 'fileMeta.size' (from DB) to know where the real data ends
+            const cleanBytes = decryptedPaddedBytes.slice(0, fileMeta.size);
+
+            // D. Create Blob
+            const blob = new Blob([cleanBytes], { type: fileMeta.type });
+            const url = URL.createObjectURL(blob);
+
+            setPreviewUrl(url);
+            setPreviewFile(fileMeta);
+            toastSuccess("File Decrypted for Viewing");
+
+        } catch (err: any) {
+            console.error(err);
+            toastError("Decryption Failed");
+        }
+    };
+
+    const closePreview = () => {
+        if (previewUrl) URL.revokeObjectURL(previewUrl);
+        setPreviewUrl(null);
+        setPreviewFile(null);
+    };
+
+    // --- 5. DELETE FILE ---
+    const handleDelete = async (fileMeta: FileMetadata) => {
+        if (!masterKey) return;
+        toastInfo(`Deleting ${fileMeta.name}...`);
+
+        try {
+            // A. Delete from Supabase Storage
+            const { error: storageError } = await supabase.storage
+                .from('user-files')
+                .remove([fileMeta.path]);
+
+            if (storageError) throw storageError;
+
+            // B. Delete metadata row from DB
+            const { error: dbError } = await supabase
+                .from('encrypted_files')
+                .delete()
+                .eq('id', fileMeta.id);
+
+            if (dbError) throw dbError;
+
+            // C. Update local state
+            setFiles(prev => prev.filter(f => f.id !== fileMeta.id));
+            toastSuccess("File deleted");
+        } catch (err: any) {
+            console.error(err);
+            toastError("Delete failed: " + err.message);
+        }
+    };
+
+    // --- LOGOUT: wipe memory + sessionStorage, sign out ---
+    const handleLogout = async () => {
+        sessionStorage.removeItem(SESSION_KEY);
+        sessionStorage.removeItem(SESSION_EMAIL);
+        setMasterKey(null);
+        setFiles([]);
+        setEmail("");
+        setPassword("");
+        await supabase.auth.signOut();
+        router.push("/login");
+    };
+
+    return {
+        savedKit,
+        setSavedKit,
+        email,
+        setEmail,
+        password,
+        setPassword,
+        masterKey,
+        files,
+        isSignUp,
+        setIsSignUp,
+        handleAuth,
+        handleLogout,
+        handleUpload,
+        handlePreview,
+        handleDelete,
+        previewUrl,
+        previewFile,
+        closePreview,
+        isRestoring,
+        recoveryMode,
+        setRecoveryMode,
+        storageUsed,
+        status,
+        setStatus,
+    };
+}

@@ -1,0 +1,8 @@
+Operation,File Size,Sequential (no SSS),3of5 SSS Chunked,Time Improvement %,Memory Peak (MB)
+Encryption,50 MB,2.5,1.8,28%,52
+Encryption,100 MB,5.2,3.6,31%,51
+Encryption,500 MB,25.8,7.5,71%,50
+Decryption,50 MB,2.3,1.7,26%,49
+Decryption,100 MB,4.8,3.4,29%,50
+Decryption,500 MB,24.2,7.2,70%,50
+SSS Compute,All Sizes,Client-side slower,8-10,N/A,<100

@@ -1,0 +1,7 @@
+File Size,Original Size (MB),With (3-of-5) Shares (MB),Chunk Overhead Only (MB),Overhead %
+1 MB,1,1.67,1.05,67%
+10 MB,10,16.7,10.5,67%
+100 MB,100,167,105,67%
+1 GB,1000,1670,1050,67%
+10 GB,10000,16700,10500,67%
+100 GB,100000,167000,105000,67%

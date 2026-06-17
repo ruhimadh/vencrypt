@@ -1,0 +1,95 @@
+"use client";
+
+import Link from "next/link";
+import {
+    Sidebar,
+    SidebarContent,
+    SidebarGroup,
+    SidebarGroupContent,
+    SidebarGroupLabel,
+    SidebarMenu,
+    SidebarMenuButton,
+    SidebarMenuItem,
+} from "../lib/ui/sidebar";
+import { Home, Upload, LockKeyhole, LockKeyholeOpen, LogOut } from "lucide-react";
+import { useSecureStorageContext } from "../lib/SecureStorageContext";
+import { Progress } from "../lib/ui/progress";
+
+type ActivePage = "dashboard" | "encrypt" | "decrypt";
+
+export function AppSidebar({ activePage }: { activePage?: ActivePage }) {
+    const { handleUpload, handleLogout, storageUsed } = useSecureStorageContext();
+
+    return (
+        <Sidebar>
+            <SidebarContent>
+                <SidebarGroup>
+                    <SidebarGroupLabel>SecureBox</SidebarGroupLabel>
+                    <SidebarGroupContent>
+                        <SidebarMenu>
+                            <SidebarMenuItem>
+                                <SidebarMenuButton asChild isActive={activePage === "dashboard"}>
+                                    <Link href="/dashboard">
+                                        <Home />
+                                        <span>Dashboard</span>
+                                    </Link>
+                                </SidebarMenuButton>
+                            </SidebarMenuItem>
+
+                            <SidebarMenuItem>
+                                <SidebarMenuButton asChild>
+                                    <label htmlFor="appSidebarUpload" className="cursor-pointer">
+                                        <Upload />
+                                        <span>Upload File</span>
+                                        <input
+                                            type="file"
+                                            id="appSidebarUpload"
+                                            className="hidden"
+                                            onChange={handleUpload}
+                                        />
+                                    </label>
+                                </SidebarMenuButton>
+                            </SidebarMenuItem>
+
+                            <SidebarMenuItem>
+                                <SidebarMenuButton asChild isActive={activePage === "encrypt"}>
+                                    <Link href="/encrypt">
+                                        <LockKeyhole />
+                                        <span>Encrypt</span>
+                                    </Link>
+                                </SidebarMenuButton>
+                            </SidebarMenuItem>
+
+                            <SidebarMenuItem>
+                                <SidebarMenuButton asChild isActive={activePage === "decrypt"}>
+                                    <Link href="/decrypt">
+                                        <LockKeyholeOpen />
+                                        <span>Decrypt</span>
+                                    </Link>
+                                </SidebarMenuButton>
+                            </SidebarMenuItem>
+
+                            <SidebarMenuItem>
+                                <SidebarMenuButton asChild onClick={handleLogout}>
+                                    <button className="w-full">
+                                        <LogOut />
+                                        <span>Logout</span>
+                                    </button>
+                                </SidebarMenuButton>
+                            </SidebarMenuItem>
+                        </SidebarMenu>
+                    </SidebarGroupContent>
+                </SidebarGroup>
+
+                <SidebarGroup className="mt-auto border-t pt-4">
+                    <div className="px-3 pb-4 space-y-2">
+                        <Progress value={Math.min(100, (storageUsed / (500 * 1024 * 1024)) * 100)} />
+                        <p className="text-xs text-muted-foreground">
+                            {(storageUsed / (1024 * 1024)).toFixed(1)} MB of 500 MB used
+                        </p>
+                    </div>
+                </SidebarGroup>
+            </SidebarContent>
+        </Sidebar>
+    );
+}

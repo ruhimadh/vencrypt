@@ -1,0 +1,206 @@
+'use client';
+
+import React, { useState, useMemo } from 'react';
+import { SecureNote } from '../lib/types';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '../lib/ui/tabs';
+import { Input } from '../lib/ui/input';
+import { Button } from '../lib/ui/button';
+import { Plus, Search, Trash2, Pin } from 'lucide-react';
+import { motion, AnimatePresence } from 'framer-motion';
+import NoteCard from './NoteCard';
+import NoteEditor from './NoteEditor';
+
+interface NotesViewProps {
+    notes: SecureNote[];
+    onCreateNote: (title: string, content: string) => Promise<SecureNote | undefined>;
+    onUpdateNote: (noteId: string, title: string, content: string, color: SecureNote['color']) => Promise<void>;
+    onDeleteNote: (noteId: string) => Promise<void>;
+    onTogglePinNote: (noteId: string, isPinned: boolean) => Promise<void>;
+    onToggleArchiveNote: (noteId: string, isArchived: boolean) => Promise<void>;
+    masterKey: CryptoKey | null;
+}
+
+export default function NotesView({
+    notes,
+    onCreateNote,
+    onUpdateNote,
+    onDeleteNote,
+    onTogglePinNote,
+    onToggleArchiveNote,
+    masterKey,
+}: NotesViewProps) {
+    const [searchQuery, setSearchQuery] = useState('');
+    const [selectedNote, setSelectedNote] = useState<SecureNote | null>(null);
+    const [isCreating, setIsCreating] = useState(false);
+    const [showArchived, setShowArchived] = useState(false);
+
+    // Filter and organize notes
+    const filteredNotes = useMemo(() => {
+        let result = notes.filter(note => !note.is_archived);
+
+        if (showArchived) {
+            result = notes.filter(note => note.is_archived);
+        }
+
+        if (searchQuery.trim()) {
+            const query = searchQuery.toLowerCase();
+            result = result.filter(
+                note =>
+                    note.title.toLowerCase().includes(query) ||
+                    note.content.toLowerCase().includes(query)
+            );
+        }
+
+        // Sort by pinned first, then by updated_at
+        return result.sort((a, b) => {
+            if (a.is_pinned && !b.is_pinned) return -1;
+            if (!a.is_pinned && b.is_pinned) return 1;
+            return b.updated_at - a.updated_at;
+        });
+    }, [notes, searchQuery, showArchived]);
+
+    const pinnedNotes = filteredNotes.filter(n => n.is_pinned);
+    const unpinnedNotes = filteredNotes.filter(n => !n.is_pinned);
+
+    return (
+        <div className="flex flex-col h-full">
+            {/* Header */}
+            <header className="border-b border-border p-4 sm:p-6">
+                <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 mb-4">
+                    <h1 className="text-2xl font-bold">Notes</h1>
+                    <Button
+                        onClick={() => setIsCreating(true)}
+                        className="flex items-center gap-2 bg-black hover:bg-gray-800 text-white w-full sm:w-auto"
+                    >
+                        <Plus size={18} />
+                        New Note
+                    </Button>
+                </div>
+
+                {/* Search Bar */}
+                <div className="relative">
+                    <Search className="absolute left-3 top-3 text-gray-400" size={18} />
+                    <Input
+                        type="text"
+                        placeholder="Search notes..."
+                        value={searchQuery}
+                        onChange={(e) => setSearchQuery(e.target.value)}
+                        className="pl-10 bg-gray-50 border-gray-200"
+                    />
+                </div>
+            </header>
+
+            {/* Tabs */}
+            <div className="border-b border-border px-4 sm:px-6 py-4">
+                <Tabs value={showArchived ? 'archived' : 'active'} onValueChange={(v) => setShowArchived(v === 'archived')}>
+                    <TabsList className="bg-gray-50">
+                        <TabsTrigger value="active">
+                            Active ({notes.filter(n => !n.is_archived).length})
+                        </TabsTrigger>
+                        <TabsTrigger value="archived">
+                            Archived ({notes.filter(n => n.is_archived).length})
+                        </TabsTrigger>
+                    </TabsList>
+                </Tabs>
+            </div>
+
+            {/* Notes Grid */}
+            <div className="flex-1 overflow-auto p-4 sm:p-6">
+                <AnimatePresence mode="wait">
+                    {filteredNotes.length === 0 ? (
+                        <motion.div
+                            initial={{ opacity: 0, y: 20 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={{ opacity: 0, y: -20 }}
+                            className="text-center py-12"
+                        >
+                            <p className="text-muted-foreground text-sm">
+                                {searchQuery ? 'No notes match your search' : 'No notes yet. Create one to get started.'}
+                            </p>
+                        </motion.div>
+                    ) : (
+                        <>
+                            {/* Pinned Notes */}
+                            {pinnedNotes.length > 0 && (
+                                <div className="mb-8">
+                                    <p className="text-xs font-semibold text-gray-500 mb-3 uppercase tracking-widest">📌 Pinned</p>
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                                        <AnimatePresence>
+                                            {pinnedNotes.map((note) => (
+                                                <motion.div
+                                                    key={note.id}
+                                                    layout
+                                                    initial={{ opacity: 0, scale: 0.95 }}
+                                                    animate={{ opacity: 1, scale: 1 }}
+                                                    exit={{ opacity: 0, scale: 0.95 }}
+                                                >
+                                                    <NoteCard
+                                                        note={note}
+                                                        onEdit={setSelectedNote}
+                                                        onDelete={onDeleteNote}
+                                                        onTogglePin={onTogglePinNote}
+                                                        onToggleArchive={onToggleArchiveNote}
+                                                    />
+                                                </motion.div>
+                                            ))}
+                                        </AnimatePresence>
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Unpinned Notes */}
+                            {unpinnedNotes.length > 0 && (
+                                <div>
+                                    {pinnedNotes.length > 0 && (
+                                        <p className="text-xs font-semibold text-gray-500 mb-3 uppercase tracking-widest">Other Notes</p>
+                                    )}
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                                        <AnimatePresence>
+                                            {unpinnedNotes.map((note) => (
+                                                <motion.div
+                                                    key={note.id}
+                                                    layout
+                                                    initial={{ opacity: 0, scale: 0.95 }}
+                                                    animate={{ opacity: 1, scale: 1 }}
+                                                    exit={{ opacity: 0, scale: 0.95 }}
+                                                >
+                                                    <NoteCard
+                                                        note={note}
+                                                        onEdit={setSelectedNote}
+                                                        onDelete={onDeleteNote}
+                                                        onTogglePin={onTogglePinNote}
+                                                        onToggleArchive={onToggleArchiveNote}
+                                                    />
+                                                </motion.div>
+                                            ))}
+                                        </AnimatePresence>
+                                    </div>
+                                </div>
+                            )}
+                        </>
+                    )}
+                </AnimatePresence>
+            </div>
+
+            {/* Note Editor Modal */}
+            {(isCreating || selectedNote) && (
+                <NoteEditor
+                    note={selectedNote}
+                    onSave={async (title: string, content: string, color: SecureNote['color']) => {
+                        if (selectedNote) {
+                            await onUpdateNote(selectedNote.id, title, content, color);
+                            setSelectedNote(null);
+                        } else {
+                            await onCreateNote(title, content);
+                            setIsCreating(false);
+                        }
+                    }}
+                    onClose={() => {
+                        setSelectedNote(null);
+                        setIsCreating(false);
+                    }}
+                />
+            )}
+        </div>
+    );
+}

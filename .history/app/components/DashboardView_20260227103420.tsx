@@ -1,0 +1,179 @@
+import React from "react";
+import { FileMetadata } from "../lib/types";
+import { Button } from "../lib/ui/button";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "../lib/ui/card";
+import { SidebarProvider, SidebarTrigger } from "../lib/ui/sidebar";
+import { Upload, FileText, Shield, Trash2 } from "lucide-react";
+import { AppSidebar } from "./AppSidebar";
+
+type DashboardViewProps = {
+    email: string;
+    status: string;
+    files: FileMetadata[];
+    handleUpload: (e: React.ChangeEvent<HTMLInputElement>) => void;
+    handlePreview: (fileMeta: FileMetadata) => void;
+    handleDelete: (fileMeta: FileMetadata) => void;
+    previewUrl: string | null;
+    previewFile: FileMetadata | null;
+    closePreview: () => void;
+    handleLogout: () => void;
+};
+
+/**
+ * Renders the main dashboard view for the crypto-store application.
+ * 
+ * Displays a sidebar navigation, user welcome message, file management interface,
+ * and a preview modal for decrypted files. Users can upload, preview, and delete
+ * encrypted files from this component.
+ * 
+ * @param {DashboardViewProps} props - The component props
+ * @param {string} props.email - The user's email address displayed in the welcome message
+ * @param {string} [props.status] - Optional status message displayed at the top of the dashboard
+ * @param {Array<FileData>} props.files - Array of encrypted files to display in the table
+ * @param {(event: React.ChangeEvent<HTMLInputElement>) => void} props.handleUpload - Callback handler for file upload
+ * @param {(file: FileData) => void} props.handlePreview - Callback handler to decrypt and preview a file
+ * @param {(file: FileData) => void} props.handleDelete - Callback handler to delete a file
+ * @param {string} [props.previewUrl] - Data URL of the decrypted file for preview display
+ * @param {FileData} [props.previewFile] - The file object currently being previewed
+ * @param {() => void} props.closePreview - Callback handler to close the preview modal
+ * @param {() => void} props.handleLogout - Callback handler for user logout
+ * 
+ * @returns {JSX.Element} The rendered dashboard view with sidebar, file table, and preview modal
+ */
+export function DashboardView({
+    email,
+    status,
+    files,
+    handleUpload,
+    handlePreview,
+    handleDelete,
+    previewUrl,
+    previewFile,
+    closePreview,
+    handleLogout
+}: DashboardViewProps) {
+    return (
+        <SidebarProvider>
+            <AppSidebar activePage="dashboard" />
+
+            <main className="flex-1 min-h-screen bg-muted p-6 md:p-10">
+                <div className="max-w-5xl mx-auto space-y-6">
+                    <div className="flex items-center gap-4 mb-6">
+                        <SidebarTrigger />
+                        <div>
+                            <h1 className="text-2xl font-bold">Dashboard</h1>
+                            <p className="text-sm text-gray-500">Welcome back, {email}</p>
+                        </div>
+                    </div>
+
+                    {status && (
+                        <div className="bg-blue-50 text-blue-800 p-4 rounded-md text-sm border border-blue-200 flex items-center gap-2">
+                            <Shield className="w-4 h-4" />
+                            {status}
+                        </div>
+                    )}
+
+                    <Card className="overflow-hidden">
+                        <CardHeader className="bg-white border-b px-6 py-4">
+                            <div className="flex justify-between items-center">
+                                <div>
+                                    <CardTitle className="text-lg">Your Files</CardTitle>
+                                    <CardDescription>Manage your securely encrypted files</CardDescription>
+                                </div>
+                                <div>
+                                    <input type="file" onChange={handleUpload} className="hidden" id="mainFileUpload" />
+                                    <Button asChild className="bg-black text-white hover:bg-black/90">
+                                        <label htmlFor="mainFileUpload" className="cursor-pointer">
+                                            <Upload className="w-4 h-4 mr-2" />
+                                            Upload New File
+                                        </label>
+                                    </Button>
+                                </div>
+                            </div>
+                        </CardHeader>
+                        <CardContent className="p-0">
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-sm text-left">
+                                    <thead className="text-xs text-black uppercase bg-gray-50 border-b">
+                                        <tr>
+                                            <th className="px-6 py-4 font-medium">Name</th>
+                                            <th className="px-6 py-4 font-medium">Type</th>
+                                            <th className="px-6 py-4 font-medium">Size</th>
+                                            <th className="px-6 py-4 font-medium text-right">Action</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y">
+                                        {files.length === 0 && (
+                                            <tr>
+                                                <td colSpan={4} className="px-6 py-8 text-center text-black">
+                                                    <div className="flex flex-col items-center justify-center gap-2">
+                                                        <FileText className="w-8 h-8 text-black" />
+                                                        <p>No encrypted files found.</p>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        )}
+                                        {files.map(file => (
+                                            <tr key={file.id} className="bg-white hover:bg-gray-50 transition-colors">
+                                                <td className="px-6 py-4 font-medium text-black flex items-center gap-3">
+                                                    <FileText className="w-4 h-4 text-black" />
+                                                    {file.name}
+                                                </td>
+                                                <td className="px-6 py-4 text-black">{file.type}</td>
+                                                <td className="px-6 py-4 text-black">{(file.size / 1024).toFixed(1)} KB</td>
+                                                <td className="px-6 py-4 text-right">
+                                                    <div className="flex items-center justify-end gap-2">
+                                                        <Button
+                                                            variant="outline"
+                                                            size="sm"
+                                                            onClick={() => handlePreview(file)}
+                                                            className="text-xs"
+                                                        >
+                                                            Decrypt & View
+                                                        </Button>
+                                                        <Button
+                                                            variant="destructive"
+                                                            size="sm"
+                                                            onClick={() => handleDelete(file)}
+                                                            className="text-xs"
+                                                        >
+                                                            <Trash2 className="w-3.5 h-3.5 mr-1" />
+                                                            Delete
+                                                        </Button>
+                                                    </div>
+                                                </td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </CardContent>
+                    </Card>
+
+                    {previewUrl && previewFile && (
+                        <div className="fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-50 backdrop-blur-sm">
+                            <Card className="w-full max-w-5xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+                                <CardHeader className="flex flex-row justify-between items-center border-b px-6 py-4 bg-white">
+                                    <CardTitle className="text-lg flex items-center gap-2">
+                                        <Shield className="w-5 h-5 text-green-600" />
+                                        {previewFile.name}
+                                    </CardTitle>
+                                    <Button variant="destructive" size="sm" onClick={closePreview}>
+                                        Close
+                                    </Button>
+                                </CardHeader>
+                                <CardContent className="flex-1 overflow-auto bg-gray-100 p-0 flex items-center justify-center min-h-[50vh]">
+                                    {previewFile.type.startsWith("image/") ? (
+                                        <img src={previewUrl} alt="Decrypted" className="max-w-full max-h-full object-contain p-4" />
+                                    ) : previewFile.type.startsWith("video/") ? (
+                                        <iframe src={previewUrl} className="w-full h-full min-h-[60vh] bg-white" />
+                                    ) : null}
+                                </CardContent>
+                            </Card>
+                        </div>
+                    )}
+                </div>
+            </main>
+        </SidebarProvider>
+    );
+}
